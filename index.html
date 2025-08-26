@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panoptic Pollution – Eye Bloom (Growing)</title>
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: black;
+      overflow: hidden;
+    }
+    #canvas-wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    #videoElement {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrapper"></div>
+  <video id="videoElement" autoplay playsinline></video>
+
+  <script>
+    let eyeX = null, eyeY = null;
+    let prevX = null, prevY = null;
+    let dwellFrames = 0;
+    let colours = [];
+    let videoElement;
+
+    function setup() {
+      const c = createCanvas(windowWidth, windowHeight);
+      c.parent('canvas-wrapper');
+      background(0);
+      frameRate(30);
+
+      colours = [
+        color(214, 201, 174, 100),
+        color(152, 194, 192, 100),
+        color(177, 117, 97, 100),
+        color(144, 176, 125, 100),
+        color(230, 220, 200, 90)
+      ];
+
+      videoElement = document.getElementById('videoElement');
+
+      const faceMesh = new FaceMesh({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+      });
+
+      faceMesh.setOptions({
+        maxNumFaces: 1,
+        refineLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+
+      faceMesh.onResults(gotFaceResults);
+
+      const camera = new Camera(videoElement, {
+        onFrame: async () => {
+          await faceMesh.send({ image: videoElement });
+        },
+        width: 640,
+        height: 480
+      });
+
+      camera.start();
+    }
+
+    function gotFaceResults(results) {
+      if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        const landmarks = results.multiFaceLandmarks[0];
+        const leftEye = landmarks[468];
+        const rightEye = landmarks[473];
+
+        let newX = (leftEye.x + rightEye.x) / 2 * width;
+        let newY = (leftEye.y + rightEye.y) / 2 * height;
+
+        if (prevX !== null && prevY !== null) {
+          let dist = distBetween(newX, newY, prevX, prevY);
+          if (dist < 10) {
+            dwellFrames++;
+          } else {
+            dwellFrames = 0;
+          }
+        }
+
+        eyeX = newX;
+        eyeY = newY;
+        prevX = newX;
+        prevY = newY;
+      }
+    }
+
+    function distBetween(x1, y1, x2, y2) {
+      return Math.sqrt((x1 - x2)**2 + (y1 - y2)**2);
+    }
+
+    function draw() {
+      if (eyeX && eyeY) {
+        let growthFactor = map(dwellFrames, 0, 120, 10, 60, true); // 4 seconds max
+        for (let i = 0; i < 5; i++) {
+          let col = random(colours);
+          fill(col);
+          let offsetX = random(-10, 10);
+          let offsetY = random(-10, 10);
+          let size = random(growthFactor * 0.5, growthFactor);
+          ellipse(eyeX + offsetX, eyeY + offsetY, size, size);
+        }
+      }
+    }
+
+    function windowResized() {
+      resizeCanvas(windowWidth, windowHeight);
+    }
+  </script>
+</body>
+</html>
